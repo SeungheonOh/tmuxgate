@@ -66,20 +66,33 @@ impl AgentAdapter for ClaudeAdapter {
         (score > 0).then_some(Detection { score, evidence })
     }
 
-    fn locate_transcript(&self, pane: &Pane, config: &Config) -> Option<TranscriptRef> {
+    fn list_transcripts(&self, config: &Config) -> Vec<TranscriptRef> {
         let claude_home = config.claude_home();
-        let pane_cwd = PathBuf::from(&pane.pane_current_path);
-        let project_slug = sanitize_project_path(&pane_cwd);
         let mut roots = vec![claude_home.join("projects")];
         roots.push(claude_home.join("transcripts"));
 
-        let mut candidates = roots
+        roots
             .into_iter()
             .flat_map(|root| sorted_jsonl_files(&root, config.gateway.transcript_scan_limit))
-            .filter_map(|path| claude_transcript_meta(&path).map(|meta| (path, meta)))
-            .map(|(path, transcript)| {
+            .filter_map(|path| claude_transcript_meta(&path))
+            .collect()
+    }
+
+    fn locate_transcript(
+        &self,
+        pane: &Pane,
+        _config: &Config,
+        candidates: &[TranscriptRef],
+    ) -> Option<TranscriptRef> {
+        let pane_cwd = PathBuf::from(&pane.pane_current_path);
+        let project_slug = sanitize_project_path(&pane_cwd);
+        let mut candidates = candidates
+            .iter()
+            .cloned()
+            .map(|transcript| {
                 let cwd_score = path_relationship_score(transcript.cwd.as_deref(), &pane_cwd);
-                let path_score = path
+                let path_score = transcript
+                    .path
                     .to_string_lossy()
                     .contains(&project_slug)
                     .then_some(60)
@@ -105,7 +118,6 @@ impl AgentAdapter for ClaudeAdapter {
                     .unwrap_or_default();
                 (
                     cwd_score + path_score + title_score + mtime_score,
-                    path,
                     transcript,
                 )
             })
@@ -114,8 +126,8 @@ impl AgentAdapter for ClaudeAdapter {
         candidates.sort_by(|left, right| right.0.cmp(&left.0));
         candidates
             .into_iter()
-            .find(|(score, _, _)| *score >= 60)
-            .map(|(_, _, transcript)| transcript)
+            .find(|(score, _)| *score >= 60)
+            .map(|(_, transcript)| transcript)
     }
 
     fn parse_history(

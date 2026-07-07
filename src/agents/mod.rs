@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
@@ -71,7 +72,14 @@ pub trait AgentAdapter: Send + Sync {
         tmux_hint: Option<&str>,
     ) -> Option<Detection>;
 
-    fn locate_transcript(&self, pane: &Pane, config: &Config) -> Option<TranscriptRef>;
+    fn list_transcripts(&self, config: &Config) -> Vec<TranscriptRef>;
+
+    fn locate_transcript(
+        &self,
+        pane: &Pane,
+        config: &Config,
+        candidates: &[TranscriptRef],
+    ) -> Option<TranscriptRef>;
 
     fn parse_history(
         &self,
@@ -113,6 +121,7 @@ impl AgentRegistry {
         let panes = tmux.list_panes()?;
         let processes = load_process_table().unwrap_or_default();
         let mut sessions = Vec::new();
+        let mut transcript_cache: HashMap<AgentKind, Vec<TranscriptRef>> = HashMap::new();
 
         for pane in panes {
             let pane_descendants = descendants(&processes, pane.pane_pid);
@@ -136,7 +145,10 @@ impl AgentRegistry {
                 continue;
             }
 
-            let transcript = adapter.locate_transcript(&pane, config);
+            let candidates = transcript_cache
+                .entry(adapter.kind())
+                .or_insert_with(|| adapter.list_transcripts(config));
+            let transcript = adapter.locate_transcript(&pane, config, candidates);
             let screen = tmux
                 .capture_pane(&pane.pane_id, config.gateway.max_screen_lines)
                 .unwrap_or_default();

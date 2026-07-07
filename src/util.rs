@@ -1,3 +1,4 @@
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -73,12 +74,16 @@ pub fn sorted_jsonl_files(root: &Path, limit: usize) -> Vec<PathBuf> {
 }
 
 pub fn read_jsonl_prefix(path: &Path, lines: usize) -> Result<Vec<Value>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("failed to read {}", path.display()))?;
-    Ok(text
+    let file =
+        std::fs::File::open(path).with_context(|| format!("failed to read {}", path.display()))?;
+    let reader = BufReader::new(file);
+    Ok(reader
         .lines()
         .take(lines)
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|line| {
+            line.ok()
+                .and_then(|line| serde_json::from_str::<Value>(&line).ok())
+        })
         .collect())
 }
 

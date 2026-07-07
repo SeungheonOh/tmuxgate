@@ -55,43 +55,54 @@ impl AgentAdapter for CodexAdapter {
         (score > 0).then_some(Detection { score, evidence })
     }
 
-    fn locate_transcript(&self, pane: &Pane, config: &Config) -> Option<TranscriptRef> {
+    fn list_transcripts(&self, config: &Config) -> Vec<TranscriptRef> {
         let sessions_root = config.codex_home().join("sessions");
+        sorted_jsonl_files(&sessions_root, config.gateway.transcript_scan_limit)
+            .into_iter()
+            .filter_map(|path| codex_transcript_meta(&path))
+            .collect()
+    }
+
+    fn locate_transcript(
+        &self,
+        pane: &Pane,
+        _config: &Config,
+        candidates: &[TranscriptRef],
+    ) -> Option<TranscriptRef> {
         let pane_cwd = PathBuf::from(&pane.pane_current_path);
-        let mut candidates =
-            sorted_jsonl_files(&sessions_root, config.gateway.transcript_scan_limit)
-                .into_iter()
-                .filter_map(|path| codex_transcript_meta(&path).map(|meta| (path, meta)))
-                .map(|(path, transcript)| {
-                    let cwd_score = path_relationship_score(transcript.cwd.as_deref(), &pane_cwd);
-                    let title_score = transcript
-                        .cwd
-                        .as_ref()
-                        .and_then(|cwd| cwd.file_name())
-                        .and_then(|name| name.to_str())
-                        .is_some_and(|name| {
-                            pane.pane_title.contains(name) || pane.session_name.contains(name)
-                        }) as i64
-                        * 15;
-                    let mtime_score = transcript
-                        .modified_at
-                        .map(|modified_at| {
-                            let age = chrono::Utc::now()
-                                .signed_duration_since(modified_at)
-                                .num_minutes()
-                                .max(0);
-                            (30 - age).max(0)
-                        })
-                        .unwrap_or_default();
-                    (cwd_score + title_score + mtime_score, path, transcript)
-                })
-                .collect::<Vec<_>>();
+        let mut candidates = candidates
+            .iter()
+            .cloned()
+            .map(|transcript| {
+                let cwd_score = path_relationship_score(transcript.cwd.as_deref(), &pane_cwd);
+                let title_score = transcript
+                    .cwd
+                    .as_ref()
+                    .and_then(|cwd| cwd.file_name())
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| {
+                        pane.pane_title.contains(name) || pane.session_name.contains(name)
+                    }) as i64
+                    * 15;
+                let mtime_score = transcript
+                    .modified_at
+                    .map(|modified_at| {
+                        let age = chrono::Utc::now()
+                            .signed_duration_since(modified_at)
+                            .num_minutes()
+                            .max(0);
+                        (30 - age).max(0)
+                    })
+                    .unwrap_or_default();
+                (cwd_score + title_score + mtime_score, transcript)
+            })
+            .collect::<Vec<_>>();
 
         candidates.sort_by(|left, right| right.0.cmp(&left.0));
         candidates
             .into_iter()
-            .find(|(score, _, _)| *score >= 60)
-            .map(|(_, _, transcript)| transcript)
+            .find(|(score, _)| *score >= 60)
+            .map(|(_, transcript)| transcript)
     }
 
     fn parse_history(

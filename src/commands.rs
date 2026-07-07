@@ -7,6 +7,9 @@ pub enum UserCommand {
     Session { id: String },
     Tail { id: String, count: usize },
     Screen { id: String },
+    Watch { id: String },
+    Unwatch { id: String },
+    Watches,
     Prompt { id: String, text: String },
     Queue,
     Send { queue_id: i64, force: bool },
@@ -55,6 +58,17 @@ impl UserCommand {
                 .unwrap_or_else(|| Self::Unknown {
                     text: text.to_string(),
                 }),
+            "watch" => one_id(args)
+                .map(|id| Self::Watch { id })
+                .unwrap_or_else(|| Self::Unknown {
+                    text: text.to_string(),
+                }),
+            "unwatch" => one_id(args)
+                .map(|id| Self::Unwatch { id })
+                .unwrap_or_else(|| Self::Unknown {
+                    text: text.to_string(),
+                }),
+            "watches" => Self::Watches,
             "prompt" => {
                 let mut parts = args.splitn(2, char::is_whitespace);
                 match (parts.next(), parts.next()) {

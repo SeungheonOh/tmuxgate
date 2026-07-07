@@ -53,6 +53,7 @@ Then message the bot:
 /ls
 /s 128
 /tail 128 10
+/watch 128
 /prompt 128 add tests for the parser
 /send 1
 ```

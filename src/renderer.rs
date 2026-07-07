@@ -1,6 +1,6 @@
 use crate::agents::{AgentSession, AgentStatusKind};
 use crate::events::{EventKind, NormalizedEvent};
-use crate::state::{PromptStatus, QueuedPrompt};
+use crate::state::{PromptStatus, QueuedPrompt, Watch};
 use crate::util::{truncate_end, truncate_middle};
 
 pub fn help() -> String {
@@ -10,6 +10,9 @@ pub fn help() -> String {
         "/s <id> - show one session card",
         "/tail <id> [n] - show normalized transcript tail",
         "/screen <id> - show current tmux screen",
+        "/watch <id> - subscribe to status changes",
+        "/unwatch <id> - remove status subscription",
+        "/watches - list subscriptions for this chat",
         "/prompt <id> <text> - queue a prompt",
         "/send <queue_id> - approve queued prompt",
         "/force <queue_id> - inject even if status is not idle",
@@ -120,6 +123,21 @@ pub fn queue(prompts: &[QueuedPrompt]) -> String {
             prompt.agent_kind,
             prompt.pane_id,
             truncate_end(&prompt.text, 160)
+        ));
+    }
+    output
+}
+
+pub fn watches(watches: &[Watch]) -> String {
+    if watches.is_empty() {
+        return "No watches for this chat.".to_string();
+    }
+
+    let mut output = String::from("Watches:\n");
+    for watch in watches {
+        output.push_str(&format!(
+            "- {} via {}:{}\n",
+            watch.pane_id, watch.connector, watch.chat_id
         ));
     }
     output

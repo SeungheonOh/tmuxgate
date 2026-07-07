@@ -130,6 +130,9 @@ This preserves local behavior and avoids typing into a running agent unless expl
 - `/s <id>`: show one session card.
 - `/tail <id> [n]`: show normalized transcript tail.
 - `/screen <id>`: show tmux screen snapshot.
+- `/watch <id>`: subscribe this chat to status changes.
+- `/unwatch <id>`: remove a status subscription.
+- `/watches`: list status subscriptions.
 - `/prompt <id> <text>`: queue a remote prompt.
 - `/send <queue_id>`: approve queued prompt.
 - `/force <queue_id>`: inject immediately.

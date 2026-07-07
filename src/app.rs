@@ -13,7 +13,7 @@ use crate::connectors::signal::SignalConnector;
 use crate::connectors::telegram::TelegramConnector;
 use crate::connectors::{ChatConnector, IncomingCommand};
 use crate::renderer;
-use crate::state::{PromptStatus, QueuedPrompt, StateStore};
+use crate::state::{PromptStatus, QueuedPrompt, StateStore, Watch};
 use crate::tmux::Tmux;
 
 pub struct GatewayApp {
@@ -163,6 +163,29 @@ impl GatewayApp {
             UserCommand::Session { id } => Ok(renderer::session_card(&self.find_session(id)?)),
             UserCommand::Tail { id, count } => self.parse_tail(id, *count),
             UserCommand::Screen { id } => self.screen(id),
+            UserCommand::Watch { id } => {
+                let session = self.find_session(id)?;
+                self.state.add_watch(
+                    &incoming.connector,
+                    &incoming.chat_id,
+                    &session.pane.pane_id,
+                )?;
+                Ok(format!(
+                    "Watching {}. Status changes will be sent here.",
+                    session.pane.pane_id
+                ))
+            }
+            UserCommand::Unwatch { id } => {
+                let pane_id = normalize_pane_id(id);
+                self.state
+                    .remove_watch(&incoming.connector, &incoming.chat_id, &pane_id)?;
+                Ok(format!("Stopped watching {pane_id}."))
+            }
+            UserCommand::Watches => Ok(renderer::watches(
+                &self
+                    .state
+                    .watches_for_chat(&incoming.connector, &incoming.chat_id)?,
+            )),
             UserCommand::Prompt { id, text } => {
                 let approved = !self.config.gateway.require_prompt_confirmation;
                 let queue_id = self.queue_prompt(id, text, &incoming.requester(), approved)?;
@@ -192,6 +215,23 @@ impl GatewayApp {
                     }
                 }
                 Err(err) => warn!("failed to flush approved prompts: {err:#}"),
+            }
+
+            match self.status_notifications() {
+                Ok(notifications) => {
+                    for notification in notifications {
+                        for connector in &connectors {
+                            if connector.name() == notification.watch.connector
+                                && let Err(err) = connector
+                                    .send_message(&notification.watch.chat_id, &notification.text)
+                                    .await
+                            {
+                                warn!("watch notification send failed: {err:#}");
+                            }
+                        }
+                    }
+                }
+                Err(err) => warn!("failed to build status notifications: {err:#}"),
             }
 
             for connector in &mut connectors {
@@ -248,6 +288,39 @@ impl GatewayApp {
         }
         Ok(connectors)
     }
+
+    fn status_notifications(&self) -> Result<Vec<StatusNotification>> {
+        let sessions = self.scan()?;
+        let mut notifications = Vec::new();
+        for session in sessions {
+            let key = format!("session-status.{}", session.pane.pane_id);
+            let status = status_key(&session.status.kind);
+            let previous = self.state.get_kv(&key)?;
+            self.state.set_kv(&key, status)?;
+
+            if previous.as_deref() == Some(status) {
+                continue;
+            }
+
+            for watch in self.state.watches_for_pane(&session.pane.pane_id)? {
+                notifications.push(StatusNotification {
+                    watch,
+                    text: format!(
+                        "Status changed: {} is now {}.\n{}",
+                        session.pane.pane_id,
+                        status,
+                        renderer::session_card(&session)
+                    ),
+                });
+            }
+        }
+        Ok(notifications)
+    }
+}
+
+struct StatusNotification {
+    watch: Watch,
+    text: String,
 }
 
 pub fn normalize_pane_id(id: &str) -> String {
@@ -263,6 +336,16 @@ pub fn transcript_path_for_session(session: &AgentSession) -> Option<PathBuf> {
         .transcript
         .as_ref()
         .map(|transcript| transcript.path.clone())
+}
+
+fn status_key(status: &AgentStatusKind) -> &'static str {
+    match status {
+        AgentStatusKind::Idle => "idle",
+        AgentStatusKind::Running => "running",
+        AgentStatusKind::WaitingApproval => "waiting_approval",
+        AgentStatusKind::Dead => "dead",
+        AgentStatusKind::Unknown => "unknown",
+    }
 }
 
 #[async_trait::async_trait]

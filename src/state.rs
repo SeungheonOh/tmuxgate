@@ -23,6 +23,13 @@ pub struct QueuedPrompt {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Watch {
+    pub connector: String,
+    pub chat_id: String,
+    pub pane_id: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PromptStatus {
@@ -178,6 +185,46 @@ impl StateStore {
             .map_err(Into::into)
     }
 
+    pub fn add_watch(&self, connector: &str, chat_id: &str, pane_id: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO watches(connector, chat_id, pane_id, created_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(connector, chat_id, pane_id) DO NOTHING",
+            params![connector, chat_id, pane_id, Utc::now().to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_watch(&self, connector: &str, chat_id: &str, pane_id: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM watches WHERE connector = ?1 AND chat_id = ?2 AND pane_id = ?3",
+            params![connector, chat_id, pane_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn watches_for_chat(&self, connector: &str, chat_id: &str) -> Result<Vec<Watch>> {
+        let mut statement = self.conn.prepare(
+            "SELECT connector, chat_id, pane_id
+             FROM watches WHERE connector = ?1 AND chat_id = ?2
+             ORDER BY pane_id ASC",
+        )?;
+        let rows = statement.query_map(params![connector, chat_id], row_to_watch)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
+    }
+
+    pub fn watches_for_pane(&self, pane_id: &str) -> Result<Vec<Watch>> {
+        let mut statement = self.conn.prepare(
+            "SELECT connector, chat_id, pane_id
+             FROM watches WHERE pane_id = ?1
+             ORDER BY connector, chat_id",
+        )?;
+        let rows = statement.query_map(params![pane_id], row_to_watch)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
+    }
+
     pub fn get_read_offset(&self, transcript_path: &Path) -> Result<u64> {
         self.conn
             .query_row(
@@ -240,10 +287,26 @@ impl StateStore {
                 created_at TEXT NOT NULL,
                 sent_at TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS watches (
+                connector TEXT NOT NULL,
+                chat_id TEXT NOT NULL,
+                pane_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(connector, chat_id, pane_id)
+            );
             ",
         )?;
         Ok(())
     }
+}
+
+fn row_to_watch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Watch> {
+    Ok(Watch {
+        connector: row.get(0)?,
+        chat_id: row.get(1)?,
+        pane_id: row.get(2)?,
+    })
 }
 
 fn row_to_prompt(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueuedPrompt> {

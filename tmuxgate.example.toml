@@ -1,0 +1,29 @@
+poll_interval_ms = 2500
+state_path = "~/.local/share/tmuxgate/state.sqlite3"
+codex_home = "~/.codex"
+claude_home = "~/.claude"
+
+[tmux]
+socket_name = ""
+
+[gateway]
+require_prompt_confirmation = true
+max_screen_lines = 120
+tail_messages = 12
+transcript_scan_limit = 300
+running_mtime_secs = 12
+inject_when_unknown = false
+
+[connectors.telegram]
+enabled = false
+token = ""
+api_base = "https://api.telegram.org"
+allowed_chat_ids = []
+long_poll_timeout_secs = 20
+
+[connectors.signal]
+enabled = false
+signal_cli_path = "signal-cli"
+account = ""
+recipients = []
+receive_timeout_secs = 3

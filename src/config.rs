@@ -143,6 +143,14 @@ impl Config {
         self.state_path = expand_tilde(&self.state_path);
         self.codex_home = self.codex_home.as_ref().map(expand_tilde);
         self.claude_home = self.claude_home.as_ref().map(expand_tilde);
+        if self
+            .tmux
+            .socket_name
+            .as_ref()
+            .is_some_and(|socket| socket.trim().is_empty())
+        {
+            self.tmux.socket_name = None;
+        }
     }
 
     pub fn codex_home(&self) -> PathBuf {

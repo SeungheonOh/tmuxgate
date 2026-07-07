@@ -17,11 +17,7 @@ pub fn home_dir() -> PathBuf {
 
 pub fn default_state_path() -> PathBuf {
     BaseDirs::new()
-        .and_then(|dirs| {
-            dirs.data_local_dir()
-                .parent()
-                .map(|path| path.to_path_buf())
-        })
+        .map(|dirs| dirs.data_local_dir().to_path_buf())
         .unwrap_or_else(|| home_dir().join(".local").join("share"))
         .join("tmuxgate")
         .join("state.sqlite3")

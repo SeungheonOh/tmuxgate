@@ -91,12 +91,11 @@ impl AgentAdapter for ClaudeAdapter {
             .cloned()
             .map(|transcript| {
                 let cwd_score = path_relationship_score(transcript.cwd.as_deref(), &pane_cwd);
-                let path_score = transcript
-                    .path
-                    .to_string_lossy()
-                    .contains(&project_slug)
-                    .then_some(60)
-                    .unwrap_or_default();
+                let path_score = if transcript.path.to_string_lossy().contains(&project_slug) {
+                    60
+                } else {
+                    0
+                };
                 let title_score = transcript
                     .cwd
                     .as_ref()
@@ -146,10 +145,10 @@ impl AgentAdapter for ClaudeAdapter {
             parse_claude_line(&value, &mut events);
         }
 
-        if let Some(max_events) = max_events {
-            if events.len() > max_events {
-                events = events.split_off(events.len() - max_events);
-            }
+        if let Some(max_events) = max_events
+            && events.len() > max_events
+        {
+            events = events.split_off(events.len() - max_events);
         }
         Ok(events)
     }

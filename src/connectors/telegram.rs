@@ -72,34 +72,32 @@ impl ChatConnector for TelegramConnector {
         for update in response.result {
             self.offset = Some(update.update_id + 1);
 
-            if let Some(message) = update.message {
-                if let (Some(text), Some(chat_id)) =
+            if let Some(message) = update.message
+                && let (Some(text), Some(chat_id)) =
                     (message.text, message.chat.map(|chat| chat.id))
-                {
-                    if self.allowed(chat_id) {
-                        commands.push(IncomingCommand::new(
-                            "telegram",
-                            chat_id.to_string(),
-                            message.from.map(|from| from.id.to_string()),
-                            text,
-                        ));
-                    }
-                }
+                && self.allowed(chat_id)
+            {
+                commands.push(IncomingCommand::new(
+                    "telegram",
+                    chat_id.to_string(),
+                    message.from.map(|from| from.id.to_string()),
+                    text,
+                ));
             }
 
             if let Some(callback) = update.callback_query {
-                if let Some(message) = callback.message {
-                    if let Some(chat) = message.chat {
-                        let chat_id = chat.id;
-                        if self.allowed(chat_id) {
-                            let text = callback_data_to_command(&callback.data.unwrap_or_default());
-                            commands.push(IncomingCommand::new(
-                                "telegram",
-                                chat_id.to_string(),
-                                callback.from.map(|from| from.id.to_string()),
-                                text,
-                            ));
-                        }
+                if let Some(message) = callback.message
+                    && let Some(chat) = message.chat
+                {
+                    let chat_id = chat.id;
+                    if self.allowed(chat_id) {
+                        let text = callback_data_to_command(&callback.data.unwrap_or_default());
+                        commands.push(IncomingCommand::new(
+                            "telegram",
+                            chat_id.to_string(),
+                            callback.from.map(|from| from.id.to_string()),
+                            text,
+                        ));
                     }
                 }
                 if let Some(callback_id) = callback.id {

@@ -121,10 +121,10 @@ impl AgentAdapter for CodexAdapter {
             parse_codex_line(&value, &mut events);
         }
 
-        if let Some(max_events) = max_events {
-            if events.len() > max_events {
-                events = events.split_off(events.len() - max_events);
-            }
+        if let Some(max_events) = max_events
+            && events.len() > max_events
+        {
+            events = events.split_off(events.len() - max_events);
         }
         Ok(events)
     }
